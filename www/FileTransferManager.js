@@ -14,6 +14,19 @@ var FileTransferManager = function (options, callback) {
   exec(this.callback, null, 'FileTransferBackground', 'initManager', [this.options])
 }
 
+// Native code wants a plain filesystem path. entry.nativeURL is a file:// URL
+// on every platform; entry.toURL() is not (cordova-ios 8 serves files from
+// app://localhost/_app_file_/..., older setups use /local-filesystem/...).
+function localPathFromEntry (entry) {
+  var url = entry.nativeURL || entry.toURL()
+  var path = new URL(url).pathname.replace(/^\/(_app_file_|local-filesystem)(?=\/)/, '')
+  try {
+    return decodeURIComponent(path)
+  } catch (e) {
+    return path
+  }
+}
+
 FileTransferManager.prototype.startUpload = function (payload) {
   if (!payload) {
     return this.callback({ state: 'FAILED', error: 'Upload Settings object is missing or has invalid arguments' })
@@ -51,7 +64,7 @@ FileTransferManager.prototype.startUpload = function (payload) {
 
   var self = this
   window.resolveLocalFileSystemURL(payload.filePath, function (entry) {
-    payload.filePath = new URL(entry.toURL()).pathname.replace(/^\/local-filesystem/, '')
+    payload.filePath = localPathFromEntry(entry)
     exec(self.callback, null, 'FileTransferBackground', 'startUpload', [payload])
   }, function () {
     self.callback({ id: payload.id, state: 'FAILED', error: 'File not found: ' + payload.filePath })
